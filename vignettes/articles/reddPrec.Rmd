@@ -1,0 +1,353 @@
+---
+title: "Get started: the full workflow"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.align = "center",
+                      dpi = 110, out.width = "100%", message = FALSE)
+# gridPcp() writes files in the working directory: run the article in a temporary folder
+knitr::opts_knit$set(root.dir = tempdir())
+```
+
+**reddPrec** reconstructs daily precipitation series in three steps:
+
+1. **Quality control** of the raw observations (`qcPrec()`);
+2. **Gap filling** of the missing values (`gapFilling()`);
+3. **Gridding** of the reconstructed series (`gridPcp()`).
+
+Each step can be used on its own. This tutorial runs the whole sequence on a
+small **synthetic** dataset, so it works on any computer without downloading
+data or requesting API keys. Because the data are simulated, we know the true
+values and can check what each step does. The same workflow with real AEMET
+observations is in [Working with real data](real-data-aemet.html), and the
+method is explained in [How the method works](methodology.html).
+
+```{r}
+library(reddPrec)
+library(terra)
+```
+
+## Building a synthetic dataset
+
+### A terrain and its predictors
+
+We create a 0.05° grid over a fictitious region (4° × 3°) with two mountain
+ranges. Elevation, longitude and latitude will be the predictors of the
+models, both at the stations and on the grid. Any other variable (distance to
+the coast, topographic indices, reanalysis fields...) can be added as an extra
+layer.
+
+```{r terrain}
+set.seed(123)
+dem <- rast(xmin = -2, xmax = 2, ymin = 40, ymax = 43, res = 0.05,
+            crs = "EPSG:4326")
+xy <- crds(dem)
+values(dem) <- pmax(0,
+  2200 * exp(-((xy[, 1] + 0.8)^2 / 0.25 + (xy[, 2] - 42.3)^2 / 0.12)) +
+  1400 * exp(-((xy[, 1] - 1.0)^2 / 0.50 + (xy[, 2] - 41.0)^2 / 0.20)) +
+  150 * (43 - xy[, 2]) + rnorm(nrow(xy), 0, 15))
+
+grid <- c(dem, init(dem, "x"), init(dem, "y"))
+names(grid) <- c("alt", "lon", "lat")
+grid
+```
+
+### Stations
+
+We place 50 stations at random. The `sts` data.frame needs a unique `ID`
+column; **every other column is used as a predictor**, so it must contain the
+same variables (with the same names) as the layers of `grid`.
+
+```{r stations}
+sts <- spatSample(grid, 50, method = "random", na.rm = TRUE)
+sts <- data.frame(ID = sprintf("ST%02d", 1:50), sts)
+sts$alt <- round(sts$alt)
+head(sts)
+```
+
+### Daily precipitation
+
+Precipitation is simulated for 90 days (January to March 2024). Each day has
+a large-scale random field (a few random waves) that controls where it rains
+and a storm intensity shared by all stations; occurrence and amounts increase
+with elevation and towards the north, and a small local noise is added.
+
+```{r simulate}
+dates <- seq(as.Date("2024-01-01"), by = "day", length.out = 90)
+
+simulate_day <- function(lon, lat, alt) {
+  f <- rnorm(1, 0.3, 1)
+  for (k in 1:3) {
+    f <- f + rnorm(1, 0, 0.6) *
+      cos(runif(1, 0.5, 2) * lon + runif(1, 0.5, 2) * lat + runif(1, 0, 2 * pi))
+  }
+  occurrence <- f + 0.0006 * alt - 0.15 * (lat - 40) + rnorm(length(lon), 0, 0.15)
+  intensity <- rgamma(1, shape = 1.5, rate = 0.5)
+  amount <- intensity * exp(0.4 * f + 0.0004 * alt + rnorm(length(lon), 0, 0.25))
+  round(ifelse(occurrence > 0.9, amount, 0), 1)
+}
+
+truth <- t(replicate(length(dates), simulate_day(sts$lon, sts$lat, sts$alt)))
+colnames(truth) <- sts$ID
+dim(truth)    # days x stations
+```
+
+The precipitation data must be a **matrix with one row per day and one
+column per station**, with column names matching `sts$ID`.
+
+### Adding errors and gaps
+
+Real series contain errors and missing values. We introduce three types of
+errors (eight of each) and remove about 5% of the data at random, plus two
+long gaps.
+
+```{r errors}
+obs <- truth
+pick <- function(cond, n) { w <- which(cond, arr.ind = TRUE); w[sample(nrow(w), n), ] }
+
+e1 <- pick(obs == 0, 8);               obs[e1] <- round(runif(8, 40, 120), 1) # spurious rain on dry days
+e2 <- pick(obs > 8, 8);                obs[e2] <- 0                          # false zeros
+e3 <- pick(obs > 2 & obs < 15, 8);     obs[e3] <- obs[e3] * 10               # decimal-point errors
+
+obs[sample(length(obs), round(0.05 * length(obs)))] <- NA
+obs[30:70, "ST05"] <- NA
+obs[50:85, "ST17"] <- NA
+
+errors <- rbind(data.frame(e1, type = "spurious rain"),
+                data.frame(e2, type = "false zero"),
+                data.frame(e3, type = "x10 value"))
+round(100 * mean(is.na(obs)), 1)   # % missing
+```
+
+```{r map-stations, fig.width = 8, fig.height = 4.4, fig.cap = "Synthetic terrain, stations (circle size proportional to the total precipitation of the period) and the series of one station."}
+cols_dem <- colorRampPalette(c("#e8f1e4", "#b9d6a8", "#7fae74", "#8c7a5b", "#f4f1ec"))(50)
+layout(matrix(1:2, 1), widths = c(1.15, 1))
+par(mar = c(3, 3, 2, 4))
+plot(dem, col = cols_dem, main = "Elevation (m) and stations", mar = NA)
+points(sts$lon, sts$lat, pch = 21, bg = "#2a6fa8", col = "white",
+       cex = 0.5 + 1.5 * colSums(truth) / max(colSums(truth)))
+text(sts$lon[5], sts$lat[5], "ST05", pos = 3, cex = 0.8, font = 2)
+par(mar = c(3, 4, 2, 1))
+plot(dates, obs[, "ST05"], type = "h", col = "#2a6fa8", lwd = 2, las = 1,
+     xlab = "", ylab = "Precipitation (mm)", main = "ST05 (observed, with a gap)")
+```
+
+## Quality control {#quality-control}
+
+`qcPrec()` compares each observation with an estimate computed from its
+nearest neighbours on the same day, and removes those that meet any of five
+criteria (see the table in [How the method works](methodology.html#quality-control-qcprec)).
+The main arguments are:
+
+* `neibs`: number of neighbours used for each estimate. It must be at least
+  twice the number of predictors (here 3 predictors, so at least 6).
+* `thres`: maximum search radius in km (`NA` = no limit).
+* `qc`: criteria to apply, `"all"` or a vector such as `c("1", "3")`.
+* `qc3`, `qc4`, `qc5`: thresholds of criteria 3 to 5.
+* `model_fun`: the model used for the estimates (see [Learners](learners.html)).
+* `ncpu`: number of cores for parallel computing.
+
+This step takes a few minutes with two cores.
+
+```{r qc}
+qcdata <- qcPrec(prec = obs, sts = sts, model_fun = learner_glm,
+                 crs = "EPSG:4326", coords = c("lon", "lat"),
+                 coords_as_preds = TRUE, neibs = 10, thres = NA,
+                 qc = "all", qc3 = 10, qc4 = c(0.99, 5),
+                 qc5 = c(0.01, 0.1, 5), ncpu = 2)
+```
+
+The result is a list with two matrices of the same size as the input:
+
+* `cleaned`: the observations after removing the suspect values;
+* `codes`: the reason for each removal (1 to 5), `NA` for values kept.
+
+```{r qc-summary}
+table(qcdata$codes, useNA = "no")
+
+# were the errors we introduced detected?
+errors$code <- qcdata$codes[as.matrix(errors[, 1:2])]
+table(errors$type, detected = !is.na(errors$code))
+```
+
+```{r qc-plot, fig.width = 8, fig.height = 3.6, fig.cap = "Left: observed values against the true (simulated) values; flagged observations are coloured by QC code. Right: number of flags per code."}
+codes <- qcdata$codes
+pal_qc <- c("1" = "#e67e22", "2" = "#8e44ad", "3" = "#c0392b", "4" = "#16a085", "5" = "#2c3e50")
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+plot(truth, obs, pch = 16, cex = 0.4, col = "grey70", las = 1,
+     xlab = "True value (mm)", ylab = "Observed value (mm)", main = "Flagged observations")
+f <- which(!is.na(codes))
+points(truth[f], obs[f], pch = 21, bg = pal_qc[as.character(codes[f])], col = "white", cex = 1.2)
+legend("bottomright", bty = "n", pt.bg = pal_qc, pch = 21, col = "white",
+       legend = paste("code", names(pal_qc)), cex = 0.8)
+nflags <- table(factor(codes, levels = 1:5))
+barplot(nflags, col = pal_qc, border = NA, las = 1, ylim = c(0, 1.15 * max(nflags)),
+        names.arg = c("value", "zero", "outlier", "wet", "dry"), cex.names = 0.8,
+        xlab = "QC code", ylab = "Number of values", main = "Flags per QC code")
+```
+
+Some correct observations are also flagged, mostly at the edges of rain
+areas (a wet station whose neighbours are all dry, code 1) and as outliers
+(code 3) where the neighbours cannot reproduce the observed value. The thresholds control this trade-off: a larger `qc3` removes
+fewer values. The removed values become gaps that are filled in the next step.
+
+## Gap filling {#gap-filling}
+
+`gapFilling()` estimates a value for **every station and every day**, using the
+same neighbour-based model. For observed days the estimate is computed
+without the station's own value (leave-one-out), so it doubles as a validation
+of the method.
+
+```{r gapfill}
+gf <- gapFilling(prec = qcdata$cleaned, sts = sts, model_fun = learner_glm,
+                 dates = dates, stmethod = "ratio", window = 15,
+                 thres = NA, neibs = 10, coords = c("lon", "lat"),
+                 crs = "EPSG:4326", coords_as_preds = TRUE, ncpu = 2)
+head(gf)
+```
+
+The output is a data.frame with one row per day and station:
+
+| Column | Content |
+|--------|---------|
+| `date`, `ID` | day and station |
+| `obs` | observation after QC (`NA` if missing or removed) |
+| `wd_pred` | probability of wet day (0 to 1) |
+| `raw_pred` | predicted amount, from the regression model |
+| `mod_pred` | final prediction: 0 if `wd_pred` ≤ 0.5, otherwise `raw_pred` |
+| `st_pred` | `mod_pred` standardised against the observations (`stmethod`) |
+| `err` | standard error of the prediction, in mm |
+| `neibs` | number of neighbours used |
+
+With `stmethod = "ratio"`, the predictions of each station are rescaled so
+that, within a moving `window` of days, their total matches the observed
+total. With `"quant"`, a quantile mapping is used instead. Use
+`stmethod = NULL` to skip this step (for monthly or annual data, for
+example); `st_pred` is then `NA`.
+
+```{r gapfill-validation, fig.width = 8, fig.height = 3.8, fig.cap = "Leave-one-out validation on observed days (left) and reconstruction of the long gap of ST05, compared with the true values that were removed (right)."}
+v <- gf[!is.na(gf$obs), ]
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+plot(v$obs, v$mod_pred, pch = 16, cex = 0.4, col = adjustcolor("#2a6fa8", 0.4),
+     asp = 1, las = 1, xlab = "Observed (mm)", ylab = "Predicted, mod_pred (mm)",
+     main = sprintf("Daily values, r = %.2f", cor(v$obs, v$mod_pred)))
+abline(0, 1, col = "#c0392b")
+
+s <- gf[gf$ID == "ST05", ]
+gap <- is.na(obs[, "ST05"])
+plot(dates, truth[, "ST05"], type = "h", lwd = 3, col = "grey80", las = 1,
+     xlab = "", ylab = "Precipitation (mm)", main = "ST05: filling the gap")
+lines(dates[gap], s$mod_pred[gap], type = "h", lwd = 1.5, col = "#2a6fa8")
+points(dates[gap], s$mod_pred[gap], pch = 16, cex = 0.5, col = "#2a6fa8")
+legend("topright", bty = "n", lwd = c(3, 1.5), col = c("grey80", "#2a6fa8"),
+       legend = c("True value", "Estimate (gap)"), cex = 0.8)
+```
+
+A serially complete series is built by keeping the observations and using
+an estimate (here `mod_pred`) only where they are missing:
+
+```{r complete}
+filled <- ifelse(is.na(gf$obs), gf$mod_pred, gf$obs)
+rec <- reshape2::dcast(data.frame(date = gf$date, ID = gf$ID, val = filled),
+                       date ~ ID, value.var = "val")
+rec <- as.matrix(rec[, sts$ID])
+sum(is.na(rec))
+```
+
+Which estimate to use (`mod_pred` or `st_pred`) is your choice. The
+standardisation corrects biases at each station, but with short series
+or dry windows it can produce unrealistic values, so check both.
+
+## Gridding {#gridding}
+
+`gridPcp()` applies the same model to each cell of `grid`. It needs:
+
+* `prec`: the precipitation matrix (days × stations), or a numeric vector
+  when gridding a single day;
+* `grid`: a `SpatRaster` with one layer per predictor, named as the
+  predictor columns of `sts`;
+* `dates`: the dates to grid, one per row of `prec`.
+
+For each day it writes two GeoTIFF files in the working directory: the
+estimates in `pred/` and the standard errors in `err/` (or `pred_<dir_name>/`
+and `err_<dir_name>/` if `dir_name` is given). Nothing is returned in R.
+
+Using reconstructed (serially complete) series is recommended: the
+neighbours of each cell are then the same every day, which avoids
+artificial changes in the grid when stations appear or disappear.
+Here we grid the two wettest days of the period.
+
+```{r gridding}
+wettest <- order(rowMeans(rec), decreasing = TRUE)[1:2]
+gridPcp(prec = rec[wettest, ], grid = grid, dyncovars = NULL, sts = sts,
+        model_fun = learner_glm, dates = dates[wettest], ncpu = 2,
+        thres = NA, neibs = 10, coords = c("lon", "lat"),
+        crs = "EPSG:4326", coords_as_preds = TRUE)
+
+list.files("pred")
+```
+
+```{r grid-maps, fig.width = 8.5, fig.height = 6.2, fig.cap = "Gridded precipitation (top) and its uncertainty (bottom) for the two wettest days. Circles are the station values used as input."}
+brks <- c(0, 0.1, 1, 2, 3, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 300)
+cols <- c("#ffffff", "#ffd576", "#ffe685", "#fff0b0", "#fffecf", "#b2fdad",
+          "#a2eda6", "#61cf87", "#00c56a", "#b2f1fe", "#72f0fe", "#1cdefe",
+          "#31c3fe", "#6e90fe", "#b77dff", "#ca8eff", "#f4a1f3")
+pcol <- function(v) cols[findInterval(v, brks, all.inside = TRUE)]
+par(mfrow = c(2, 2))
+for (d in sort(wettest)) {
+  f <- gsub("-", "", dates[d])
+  p <- rast(file.path("pred", paste0(f, ".tif")))
+  plot(p, breaks = brks, col = cols, main = paste(dates[d], "precipitation (mm)"),
+       plg = list(cex = 0.6), mar = c(2, 2, 2, 4.5))
+  points(sts$lon, sts$lat, pch = 21, bg = pcol(rec[d, ]), col = "black", cex = 1)
+}
+for (d in sort(wettest)) {
+  f <- gsub("-", "", dates[d])
+  e <- rast(file.path("err", paste0(f, ".tif")))
+  plot(e, col = hcl.colors(30, "YlOrBr", rev = TRUE),
+       main = paste(dates[d], "standard error (mm)"), mar = c(2, 2, 2, 4.5))
+  points(sts$lon, sts$lat, pch = 3, cex = 0.5)
+}
+```
+
+### Daily-varying predictors
+
+Besides the fixed predictors in `grid`, `dyncovars` accepts a
+`SpatRasterDataset` (built with `terra::sds()`) with variables that change
+every day, such as reanalysis fields. Each variable must have one layer per
+date to grid. For each day, `gridPcp()` takes the layer of that day, extracts
+its values at the stations and adds it to the predictors.
+
+```{r dyncovars, eval = FALSE}
+# one layer per day for each dynamic variable (here random fields, as an example)
+v1 <- rep(dem, 2); values(v1) <- runif(ncell(v1) * 2)
+v2 <- v1 * 0.5
+names(v1) <- paste0("dynvar1.day_", 1:2)   # avoid blank spaces in names
+names(v2) <- paste0("dynvar2.day_", 1:2)
+dyn <- sds(v1, v2)
+
+gridPcp(prec = rec[wettest, ], grid = grid, dyncovars = dyn, sts = sts,
+        model_fun = learner_glm, dates = dates[wettest], ncpu = 2,
+        thres = NA, neibs = 10, coords = c("lon", "lat"),
+        crs = "EPSG:4326", coords_as_preds = TRUE, dir_name = "dyn")
+```
+
+Remember that `neibs` must be at least twice the total number of predictors,
+fixed and dynamic.
+
+## Practical tips
+
+* **Computing time** grows with the number of days, stations, neighbours
+  and grid cells. All three functions are parallelised by day (`ncpu`);
+  the gridding is parallelised by cell within each day.
+* **Neighbours and predictors.** With *p* predictors, `neibs` must be at least
+  2*p*. More neighbours give more stable models but smoother estimates.
+* **Search radius.** `thres` (km) avoids using distant stations in dense
+  networks. If fewer than `neibs` stations fall within the radius, the value
+  is not estimated.
+* **Other timescales.** The functions also work with monthly or annual data;
+  in `gapFilling()` use `stmethod = NULL`.
+* **Long series.** Before reconstructing long series, the
+  [enhanced quality control](enhanced-qc.html) and
+  [homogenization](homogenization.html) tools help to detect station-level
+  problems.

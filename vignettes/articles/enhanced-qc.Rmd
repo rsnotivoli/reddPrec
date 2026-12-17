@@ -1,0 +1,192 @@
+---
+title: "Enhanced quality control of long series"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.align = "center",
+                      dpi = 110, out.width = "100%", message = FALSE,
+                      dev.args = list(bg = "white"))
+```
+
+`qcPrec()` checks each daily value against its neighbours. Some problems,
+however, only become visible when a whole series is examined: a rain gauge
+that overflows above a certain amount, an observer who does not record small
+amounts or rounds all values to whole millimetres, or a station where
+weekend days are systematically dry. The **enhanced quality control** (EQC)
+functions, added in reddPrec 3.0, detect these problems following
+Hunziker et al. (2017), as implemented in Huerta et al. (2024).
+
+| Function | Problem detected |
+|----------|------------------|
+| `eqc_Truncation()` | high values cut above a threshold |
+| `eqc_SmallGaps()` | small amounts (0-5 mm) not reported |
+| `eqc_WeeklyCycle()` | wet-day frequency that changes with the day of the week |
+| `eqc_PrecisionRounding()` | changes in precision or rounding of the values |
+| `eqc_Ts()` | runs the four tests on many stations at once |
+| `eqc_Plot()` | visual summary of the four tests for one series |
+
+Each test returns a **level**: 0 (no problem), 1 (possible problem) or
+2 (clear problem). The tests do not modify the data: they are meant to
+decide which stations to inspect, correct or discard before the
+reconstruction.
+
+```{r}
+library(reddPrec)
+library(xts)
+```
+
+## Synthetic series with known problems
+
+We simulate 36 years (1980-2015) of daily precipitation for one station and
+then create four degraded copies, each with one of the problems.
+
+```{r simulate}
+set.seed(2024)
+dates <- seq(as.Date("1980-01-01"), as.Date("2015-12-31"), by = "day")
+doy <- as.numeric(format(dates, "%j"))
+p_wet <- 0.30 + 0.12 * cos(2 * pi * (doy - 15) / 365)        # wetter in winter
+good <- ifelse(runif(length(dates)) < p_wet,
+               round(rgamma(length(dates), shape = 0.7, scale = 12), 1), 0)
+year <- as.numeric(format(dates, "%Y"))
+wday <- format(dates, "%u")                                   # 1 = Monday, 7 = Sunday
+
+# 1. truncation: values above 20 mm recorded as 20 mm between 1995 and 2004
+truncated <- good
+truncated[year %in% 1995:2004 & truncated > 20] <- 20
+
+# 2. small gaps: amounts below 2 mm not recorded (set to 0) from 1990 to 2005
+smallgaps <- good
+smallgaps[year %in% 1990:2005 & smallgaps > 0 & smallgaps < 2] <- 0
+
+# 3. weekly cycle: Sunday rain added to Monday (observer absent on Sundays)
+weekly <- good
+sun <- which(wday == "7"); sun <- sun[sun < length(weekly)]
+weekly[sun + 1] <- weekly[sun + 1] + weekly[sun]
+weekly[sun] <- 0
+
+# 4. precision and rounding: values rounded to whole mm before 1998
+rounded <- good
+rounded[year < 1998] <- round(rounded[year < 1998])
+
+prec <- xts(cbind(good, truncated, smallgaps, weekly, rounded), order.by = dates)
+colnames(prec) <- c("ST_good", "ST_trunc", "ST_small", "ST_week", "ST_round")
+head(prec)
+```
+
+The EQC functions need **xts** objects: a single column for the individual
+tests and `eqc_Plot()`, or one column per station for `eqc_Ts()`.
+
+## Visual inspection with `eqc_Plot()`
+
+`eqc_Plot()` draws six panels for one series: the series itself, the
+truncation line, the series above 5 mm, the small-gaps counts, the decimal
+patterns by year and the wet-day frequency by day of the week.
+
+```{r plot-good, fig.width = 9, fig.height = 9, fig.cap = "eqc_Plot() for the series without problems."}
+eqc_Plot(prec[, "ST_good"])
+```
+
+The same plot for the series with rounded values before 1998 shows the
+change of decimal pattern (only `.0` values in the first years):
+
+```{r plot-round, fig.width = 9, fig.height = 9, fig.cap = "eqc_Plot() for the series rounded to whole millimetres before 1998."}
+eqc_Plot(prec[, "ST_round"])
+```
+
+## The individual tests
+
+### Truncation
+
+The upper envelope of the series is computed with moving windows (maximum
+over 180 and 90 days, then median over 180 days, rounded to tens of mm). A
+truncation is suspected when this envelope remains constant for several
+years: level 1 for 3-5 years and level 2 for 5 years or more
+(argument `ths`).
+
+```{r truncation}
+eqc_Truncation(prec[, "ST_good"])
+eqc_Truncation(prec[, "ST_trunc"])
+```
+
+### Small gaps
+
+For each complete year (at least `lmn_yday` days with data, 80% by default),
+the number of values in the intervals 0-1, 1-2, 2-3, 3-4 and 4-5 mm is
+counted. Years with an empty interval point to unreported small amounts. The
+level depends on the percentage of such years: 0 if none, 1 up to 20% and
+2 above 20%.
+
+```{r smallgaps}
+eqc_SmallGaps(prec[, "ST_good"])
+eqc_SmallGaps(prec[, "ST_small"])
+```
+
+### Weekly cycle
+
+The fraction of wet days (≥ 0.1 mm) is calculated for each day of the week
+and compared with the overall fraction through a two-sided binomial test
+(95%). The level is 1 when up to two days differ significantly and 2 when
+more days differ, or when the difference between days exceeds 10 percentage
+points.
+
+```{r weekly}
+eqc_WeeklyCycle(prec[, "ST_good"])
+eqc_WeeklyCycle(prec[, "ST_week"])
+```
+
+### Precision and rounding
+
+For each year, the set of decimals used (`.0` to `.9`) defines a decimal
+pattern. The level depends on how dominant the most frequent pattern is:
+0 if it covers at least 70% of the years, 1 between 50% and 70%, and 2 below
+50%.
+
+```{r rounding}
+eqc_PrecisionRounding(prec[, "ST_good"])
+eqc_PrecisionRounding(prec[, "ST_round"])
+```
+
+## Many stations at once: `eqc_Ts()`
+
+`eqc_Ts()` runs the four tests on all columns of an xts matrix, in parallel,
+and returns one row per station. The thresholds of each test can be changed
+through the lists `ths_trc`, `ths_sgs`, `ths_wcc` and `ths_prp`, which have
+the same structure as the `ths` argument of the individual functions.
+
+```{r eqc-ts}
+sts <- data.frame(ID = colnames(prec))
+res <- eqc_Ts(prec = prec, sts = sts, ncpu = 2)
+res
+```
+
+```{r eqc-ts-plot, fig.width = 7, fig.height = 3, fig.cap = "Levels of the four tests for each synthetic station."}
+m <- as.matrix(res[, -1]); rownames(m) <- res$ID
+op <- par(mar = c(4, 7, 1, 6), xpd = NA)
+image(1:ncol(m), 1:nrow(m), t(m), col = c("#d5ecd4", "#f9d79a", "#e8846f"),
+      breaks = c(-0.5, 0.5, 1.5, 2.5), axes = FALSE, xlab = "", ylab = "")
+axis(1, at = 1:ncol(m), labels = c("Truncation", "Small gaps", "Weekly cycle", "Precision /\nrounding"),
+     tick = FALSE, cex.axis = 0.8, padj = 0.5)
+axis(2, at = 1:nrow(m), labels = rownames(m), las = 1, tick = FALSE)
+text(rep(1:ncol(m), each = nrow(m)), rep(1:nrow(m), ncol(m)), m)
+legend(ncol(m) + 0.6, nrow(m), fill = c("#d5ecd4", "#f9d79a", "#e8846f"),
+       legend = paste("level", 0:2), bty = "n", border = NA)
+par(op)
+```
+
+The series without problems gets level 0 in all tests, and each degraded
+copy is flagged by the test that corresponds to its problem. The tests are not
+independent, though: rounding to whole millimetres also leaves the 0-1, 1-2...
+mm intervals empty, so `ST_round` is flagged by the small-gaps test too, and
+its smoother upper envelope gives a level 1 in the truncation test. When a
+station gets several flags, `eqc_Plot()` helps to identify the underlying
+cause before deciding whether to correct, cut or discard the series.
+
+## References
+
+* Hunziker S, Gubler S, Calle J, et al. (2017). Identifying, attributing, and
+  overcoming common data quality issues of manned station observations.
+  *International Journal of Climatology* 37: 4131-4145.
+  <https://doi.org/10.1002/joc.5037>
+* Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A serially
+  complete daily precipitation dataset for South America.
+  <https://doi.org/10.31223/X57D8R>

@@ -1,0 +1,163 @@
+---
+title: "Homogenization"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.align = "center",
+                      dpi = 110, out.width = "100%", message = FALSE)
+```
+
+Changes in the instruments, the location or the surroundings of a station
+introduce artificial shifts (breakpoints) in its series. `hmg_Ts()`, added in
+reddPrec 3.0, detects and corrects them automatically, without metadata,
+following the procedure developed for SC-PREC4SA (Huerta et al., 2024).
+
+```{r}
+library(reddPrec)
+library(xts)
+```
+
+## How `hmg_Ts()` works
+
+For each station (the *target*):
+
+1. **Neighbours.** Up to `neibs_max` nearest stations within `thres`
+   (in **metres**) are selected, and only those whose annual totals correlate
+   with the target above `cor_neibs` are kept.
+2. **Relative or absolute approach.** If more than `neibs_min` neighbours
+   remain, the tests are applied to the difference series between the target
+   and each neighbour (relative approach). Otherwise the target series is
+   tested alone (absolute approach), which is less powerful and acts as a
+   backup.
+3. **Detection.** Five breakpoint tests (Student, Mann-Whitney, Buishand R,
+   Pettitt and SNHT) are applied to six annual indices: total precipitation
+   and number of wet days, for the whole year, April-September and
+   October-March. With `cleaning = TRUE`, trend and lag-1 autocorrelation are
+   removed first (Lund et al., 2023). A break year is accepted when at least
+   `perc_break`% of the significant tests (p < 0.05) agree on it, with a
+   tolerance of ±1 year.
+4. **Adjustment.** The data before the break are corrected with an adapted
+   quantile-matching method (Squintu et al., 2019), applied in moving windows
+   of `window_c` days on the transformed wet-day values. Only values above
+   `wet_day` are adjusted. The data after the break are taken as correct.
+5. **Limiting the adjustment.** To avoid unrealistic extremes, the difference
+   between the cube roots of the adjusted and raw values is limited to
+   `apply_qc`, for values above `mm_apply_qc`.
+
+The input must be an **xts matrix without missing values** (for example, the
+output of `gapFilling()`), and `sts` must contain the columns `ID`, `LON` and
+`LAT` (upper case, decimal degrees).
+
+## A synthetic network with one inhomogeneous station
+
+We simulate 36 years of daily precipitation for 12 nearby stations that share
+a common regional signal, and introduce a break in `ST01`: before 1996 its
+gauge caught 25% less precipitation.
+
+```{r simulate}
+set.seed(99)
+dates <- seq(as.Date("1980-01-01"), as.Date("2015-12-31"), by = "day")
+n <- length(dates); nst <- 12
+sts <- data.frame(ID = sprintf("ST%02d", 1:nst),
+                  LON = round(runif(nst, -1, 0), 3),
+                  LAT = round(runif(nst, 41, 42), 3))
+
+regional <- rnorm(n)                                  # common daily signal
+amount <- rgamma(n, shape = 0.8, scale = 10)          # common storm size
+truth <- sapply(1:nst, function(i) {
+  wet <- 0.9 * regional + 0.3 * rnorm(n) > 0.6
+  round(ifelse(wet, amount * exp(rnorm(n, 0, 0.25)), 0), 1)
+})
+colnames(truth) <- sts$ID
+
+prec <- truth
+year <- as.numeric(format(dates, "%Y"))
+prec[year < 1996, "ST01"] <- round(prec[year < 1996, "ST01"] * 0.75, 1)
+prec <- xts(prec, order.by = dates)
+```
+
+## Running the homogenization
+
+We first run `hmg_Ts()` with the default parameters.
+
+```{r hmg-default}
+hmg0 <- hmg_Ts(prec = prec, sts = sts, neibs_max = 8, neibs_min = 3,
+               thres = 1e+6, cor_neibs = 0.5, cleaning = FALSE,
+               perc_break = 7, wet_day = 0, window_c = 15,
+               apply_qc = 1, mm_apply_qc = 0, ncpu = 2)
+names(hmg0)
+```
+
+The result is a list with:
+
+* `adj_data`: xts matrix with the homogenized series, same dimensions as the
+  input;
+* `det_data`: data.frame with the year of the break found for each station
+  (`NA` if none) and the number of neighbours used (0 means that the absolute
+  approach was applied).
+
+```{r det-default}
+hmg0$det_data
+```
+
+The break of `ST01` is found in the right year, but several other stations
+are also flagged around 1996. In the relative approach each station is compared
+with its neighbours, and the difference series with `ST01` carries the break of
+`ST01`. With `perc_break = 7`, agreement among a small fraction of the
+significant tests is enough to accept a break. Requiring more agreement between tests solves it:
+
+```{r hmg}
+hmg <- hmg_Ts(prec = prec, sts = sts, neibs_max = 8, neibs_min = 3,
+              thres = 1e+6, cor_neibs = 0.5, cleaning = FALSE,
+              perc_break = 25, wet_day = 0, window_c = 15,
+              apply_qc = 1, mm_apply_qc = 0, ncpu = 2)
+hmg$det_data
+```
+
+Now only `ST01` is adjusted. A good value of `perc_break` depends on the
+density of the network and on the number of neighbours, so it is worth
+checking the detected breaks (and, when available, the station metadata)
+before using the adjusted series.
+
+```{r annual, fig.width = 8, fig.height = 3.8, fig.cap = "Ratio between the annual totals of ST01 and the mean of the other stations: raw series with the artificial break (grey), homogenized series (blue) and true series (dashed)."}
+annual <- function(x) as.numeric(apply.yearly(x, sum))
+others <- rowMeans(sapply(2:nst, function(i) annual(prec[, i])))
+yrs <- 1980:2015
+r_raw <- annual(prec[, "ST01"]) / others
+r_hmg <- annual(hmg$adj_data[, "ST01"]) / others
+r_true <- annual(xts(truth[, "ST01"], dates)) / others
+op <- par(mar = c(4, 4.5, 1, 1))
+plot(yrs, r_raw, type = "b", pch = 16, col = "grey60", las = 1,
+     ylim = range(c(r_raw, r_hmg, r_true)), xlab = "",
+     ylab = "ST01 / mean of other stations")
+lines(yrs, r_true, lty = 2, col = "black")
+lines(yrs, r_hmg, type = "b", pch = 16, col = "#2a6fa8")
+abline(v = 1995.5, col = "#c0392b", lty = 3)
+legend("bottomright", bty = "n", lty = c(1, 1, 2), pch = c(16, 16, NA),
+       col = c("grey60", "#2a6fa8", "black"),
+       legend = c("Raw", "Homogenized", "True"))
+par(op)
+```
+
+## Choosing the parameters
+
+* `thres` is a distance in **metres** (the default, `1e+6`, is 1000 km),
+  unlike the `thres` of the core functions, which is in km.
+* `neibs_min` sets the switch between relative and absolute approaches.
+  Raising it makes the procedure fall back to the absolute test more often.
+* `perc_break` controls how many significant tests must agree. Low values
+  detect more breaks, including false ones propagated from inhomogeneous
+  neighbours, as shown above.
+* `apply_qc = NA` disables the limit on the adjustment.
+
+## References
+
+* Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A serially
+  complete daily precipitation dataset for South America.
+  <https://doi.org/10.31223/X57D8R>
+* Lund RB, Beaulieu C, Killick R, Lu Q, Shi X (2023). Good practices and
+  common pitfalls in climate time series changepoint techniques: a review.
+  *Journal of Climate* 36: 8041-8057.
+* Squintu AA, van der Schrier G, Brugnara Y, Klein Tank A (2019).
+  Homogenization of daily temperature series in the European Climate
+  Assessment & Dataset. *International Journal of Climatology* 39: 1243-1261.

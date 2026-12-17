@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 250" font-family="Inter, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5b6b7f"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="880" height="250" fill="none"/>
+  <!-- input -->
+  <rect x="10" y="60" width="150" height="80" rx="10" fill="#f3f6f9" stroke="#c9d3de"/>
+  <text x="85" y="92" text-anchor="middle" font-size="15" font-weight="600" fill="#1d2735">Raw daily</text>
+  <text x="85" y="112" text-anchor="middle" font-size="15" font-weight="600" fill="#1d2735">observations</text>
+  <text x="85" y="131" text-anchor="middle" font-size="11" fill="#5b6b7f">days × stations</text>
+  <!-- step 1 -->
+  <rect x="200" y="50" width="180" height="100" rx="10" fill="#1d2735"/>
+  <text x="290" y="80" text-anchor="middle" font-size="12" fill="#7fb8e6">STEP 1</text>
+  <text x="290" y="104" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">qcPrec()</text>
+  <text x="290" y="126" text-anchor="middle" font-size="12" fill="#c9d6e3">quality control</text>
+  <!-- step 2 -->
+  <rect x="420" y="50" width="180" height="100" rx="10" fill="#1d2735"/>
+  <text x="510" y="80" text-anchor="middle" font-size="12" fill="#7fb8e6">STEP 2</text>
+  <text x="510" y="104" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">gapFilling()</text>
+  <text x="510" y="126" text-anchor="middle" font-size="12" fill="#c9d6e3">serially complete series</text>
+  <!-- step 3 -->
+  <rect x="640" y="50" width="180" height="100" rx="10" fill="#1d2735"/>
+  <text x="730" y="80" text-anchor="middle" font-size="12" fill="#7fb8e6">STEP 3</text>
+  <text x="730" y="104" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">gridPcp()</text>
+  <text x="730" y="126" text-anchor="middle" font-size="12" fill="#c9d6e3">daily grids + uncertainty</text>
+  <!-- arrows -->
+  <line x1="160" y1="100" x2="196" y2="100" stroke="#5b6b7f" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="380" y1="100" x2="416" y2="100" stroke="#5b6b7f" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="600" y1="100" x2="636" y2="100" stroke="#5b6b7f" stroke-width="2" marker-end="url(#a)"/>
+  <!-- learners bar -->
+  <rect x="200" y="172" width="620" height="44" rx="10" fill="#e6f1fa" stroke="#4da3e0"/>
+  <text x="510" y="191" text-anchor="middle" font-size="13" font-weight="600" fill="#2a6fa8">model_fun: learner_glm · learner_rf · learner_xgboost · learner_svm · learner_nn · your own</text>
+  <text x="510" y="208" text-anchor="middle" font-size="11" fill="#5b6b7f">hybrid model fitted to the nearest neighbours of each day: wet-day probability + amount + error</text>
+  <line x1="290" y1="172" x2="290" y2="152" stroke="#4da3e0" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <line x1="510" y1="172" x2="510" y2="152" stroke="#4da3e0" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <line x1="730" y1="172" x2="730" y2="152" stroke="#4da3e0" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <!-- long series tools -->
+  <rect x="420" y="4" width="180" height="32" rx="8" fill="#ffffff" stroke="#c9d3de" stroke-dasharray="4 3"/>
+  <text x="510" y="25" text-anchor="middle" font-size="12" fill="#1d2735">long series: eqc_Ts() · hmg_Ts()</text>
+  <line x1="510" y1="36" x2="510" y2="48" stroke="#9aa8b6" stroke-width="1.5" stroke-dasharray="3 3"/>
+</svg>

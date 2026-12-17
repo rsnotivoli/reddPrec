@@ -1,0 +1,169 @@
+---
+title: "Learners: models and custom functions"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.align = "center",
+                      dpi = 110, out.width = "100%", message = FALSE)
+```
+
+All estimates in reddPrec (in `qcPrec()`, `gapFilling()` and `gridPcp()`)
+come from a **learner**: a function that fits a hybrid model to the
+neighbouring observations of one day and predicts the target location. The
+learner is chosen with the `model_fun` argument.
+
+```{r}
+library(reddPrec)
+library(terra)
+```
+
+## Available learners
+
+| Learner | Model | Package | Reference |
+|---------|-------|---------|-----------|
+| `learner_glm` (default) | Generalised linear models: binomial (occurrence) and quasibinomial (amount) | stats | Serrano-Notivoli et al. (2017) |
+| `learner_rf` | Random forest (classification and regression) | randomForest | Huerta et al. (2024) |
+| `learner_xgboost` | Extreme gradient boosting (5 rounds) | xgboost | Huerta et al. (2024) |
+| `learner_svm` | Support vector machines, radial kernel (C-classification and nu-regression) | e1071 | Huerta et al. (2024) |
+| `learner_nn` | Neural network, two hidden layers (4 and 2 neurons) | neuralnet | Huerta et al. (2024) |
+
+All of them share the same structure:
+
+* **Arguments**: `ref` (the neighbours, with their predictors and the
+  precipitation in a column called `val`), `can` (the target location with its
+  predictors) and `covars` (names of the predictors).
+* **Occurrence**: `val` is converted to 0/1 and a classification model gives
+  the probability of a wet day.
+* **Amount**: `val` is rescaled to 0-1 using the range of the neighbours,
+  slightly extended by the interquartile spread, and a regression model
+  predicts the rescaled amount, which is transformed back.
+* **Output**: a numeric vector of length 3: wet-day probability, amount and
+  standard error of the amount (both in the original units).
+
+The core functions handle all the special cases (no data, all neighbours dry,
+all neighbours with the same value...) before calling the learner, so a
+learner only needs to deal with the normal case.
+
+## Calling a learner directly
+
+Learners are not meant to be used on their own, but calling one directly
+shows what it does. Here 30 neighbours with three predictors are used to
+predict a target point:
+
+```{r direct}
+set.seed(123)
+nb <- data.frame(lon = rnorm(30, 0, 1), lat = rnorm(30, 40, 1),
+                 alt = runif(30, 0, 1500))
+nb$val <- ifelse(nb$alt + rnorm(30, 0, 400) > 600, round(0.02 * nb$alt + rexp(30, 0.2), 1), 0)
+
+target <- data.frame(lon = 0, lat = 40, alt = 1200)
+out <- learner_glm(ref = nb, can = target, covars = c("lon", "lat", "alt"))
+setNames(round(out, 2), c("wet_prob", "amount", "error"))
+```
+
+## Comparing learners
+
+The leave-one-out estimates returned by `gapFilling()` for the observed days
+are a convenient way to compare learners on your own data. We use a small
+synthetic network of 40 stations and one month of data.
+
+```{r data}
+set.seed(1)
+dem <- rast(xmin = -2, xmax = 2, ymin = 40, ymax = 43, res = 0.05, crs = "EPSG:4326")
+xy <- crds(dem)
+values(dem) <- pmax(0, 2200 * exp(-((xy[, 1] + 0.8)^2 / 0.25 + (xy[, 2] - 42.3)^2 / 0.12)) +
+                       1400 * exp(-((xy[, 1] - 1)^2 / 0.5 + (xy[, 2] - 41)^2 / 0.2)) +
+                       150 * (43 - xy[, 2]))
+grid <- c(dem, init(dem, "x"), init(dem, "y")); names(grid) <- c("alt", "lon", "lat")
+sts <- data.frame(ID = sprintf("ST%02d", 1:40), spatSample(grid, 40, na.rm = TRUE))
+
+sim <- function(lon, lat, alt) {
+  f <- rnorm(1, 0.3, 1)
+  for (k in 1:3) f <- f + rnorm(1, 0, 0.6) * cos(runif(1, .5, 2) * lon + runif(1, .5, 2) * lat + runif(1, 0, 2 * pi))
+  occ <- f + 0.0006 * alt - 0.15 * (lat - 40) + rnorm(length(lon), 0, 0.15)
+  amount <- rgamma(1, 1.5, 0.5) * exp(0.4 * f + 0.0004 * alt + rnorm(length(lon), 0, 0.25))
+  round(ifelse(occ > 0.9, amount, 0), 1)
+}
+dates <- seq(as.Date("2024-01-01"), by = "day", length.out = 31)
+prec <- t(replicate(31, sim(sts$lon, sts$lat, sts$alt)))
+colnames(prec) <- sts$ID
+```
+
+```{r compare}
+run <- function(fun) {
+  gf <- gapFilling(prec = prec, sts = sts, model_fun = fun, dates = dates,
+                   stmethod = NULL, window = NULL, thres = NA, neibs = 10,
+                   coords = c("lon", "lat"), crs = "EPSG:4326",
+                   coords_as_preds = TRUE, ncpu = 2)
+  gf[!is.na(gf$obs) & !is.na(gf$mod_pred), ]
+}
+learners <- list(glm = learner_glm, rf = learner_rf, svm = learner_svm)
+res <- lapply(learners, run)
+
+scores <- t(sapply(res, function(d) c(
+  r = cor(d$obs, d$mod_pred),
+  MAE = mean(abs(d$obs - d$mod_pred)),
+  bias = mean(d$mod_pred - d$obs),
+  wet_dry_hits = mean((d$obs > 0) == (d$mod_pred > 0)))))
+round(scores, 3)
+```
+
+```{r compare-plot, fig.width = 9, fig.height = 3.4, fig.cap = "Observed values against leave-one-out estimates (mod_pred) for three learners on the same synthetic data."}
+par(mfrow = c(1, 3), mar = c(4, 4, 2, 1))
+lim <- range(prec)
+for (k in names(res)) {
+  d <- res[[k]]
+  plot(d$obs, d$mod_pred, pch = 16, cex = 0.5, col = adjustcolor("#2a6fa8", 0.4),
+       xlim = lim, ylim = lim, las = 1, xlab = "Observed (mm)", ylab = "Estimated (mm)",
+       main = sprintf("%s  (r = %.2f)", k, scores[k, "r"]))
+  abline(0, 1, col = "#c0392b")
+}
+```
+
+The ranking depends on the data and on the number of neighbours, so it is
+worth repeating this comparison with your own network. `learner_glm` is the
+fastest and has been used to build SPREAD and other datasets. Machine-learning
+learners are slower (random forests and, above all, neural networks) and may
+need more neighbours to be stable.
+
+`learner_nn` is not included above because it is much slower. Note also that
+`learner_xgboost` uses the interface of xgboost 1.x; with xgboost 3.0 or later
+it stops with an error about the `binary:logistic` objective.
+
+## Writing your own learner
+
+Any function with the arguments `ref`, `can` and `covars` that returns the
+three values described above can be passed to `model_fun`. Inside the core
+functions, `ref` and `can` are `SpatVector` objects (terra), so the learner can
+also use distances. As an example, this learner implements inverse distance
+weighting and ignores the predictors:
+
+```{r custom}
+learner_idw <- function(ref, can, covars) {
+  d <- as.numeric(terra::distance(can, ref)) / 1000     # km
+  w <- 1 / pmax(d, 0.1)^2
+  v <- ref$val
+  wet_prob <- sum(w * (v > 0)) / sum(w)
+  wet <- v > 0
+  amount <- if (any(wet)) sum(w[wet] * v[wet]) / sum(w[wet]) else 0
+  error <- sqrt(sum(w * (v - amount)^2) / sum(w))
+  c(wet_prob, amount, error)
+}
+
+idw <- run(learner_idw)
+round(c(r = cor(idw$obs, idw$mod_pred), MAE = mean(abs(idw$obs - idw$mod_pred))), 3)
+```
+
+Before using a new learner on a large dataset, test it on a few days. A
+learner must always return three finite numbers; a failure inside it stops
+the whole process.
+
+## References
+
+* Serrano-Notivoli R, Beguería S, Saz MÁ, Longares LA, de Luis M (2017).
+  SPREAD: a high-resolution daily gridded precipitation dataset for Spain, an
+  extreme events frequency and intensity overview. *Earth System Science Data*
+  9: 721-738. <https://doi.org/10.5194/essd-9-721-2017>
+* Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A serially
+  complete daily precipitation dataset for South America.
+  <https://doi.org/10.31223/X57D8R>

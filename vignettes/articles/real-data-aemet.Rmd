@@ -1,0 +1,163 @@
+---
+title: "Working with real data (AEMET)"
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(eval = FALSE, comment = "#>")
+```
+
+The tutorials on this site use synthetic data so that anyone can run them.
+This article shows the same workflow with real observations from the Spanish
+Meteorological Agency (AEMET), which is how the package is used in practice.
+The code is not run when the site is built, because it needs an AEMET API key
+and internet access.
+
+## Downloading the observations
+
+The [climaemet](https://ropenspain.github.io/climaemet/) package downloads
+AEMET data. You need an API key, which can be requested for free
+[here](https://opendata.aemet.es/centrodedescargas/altaUsuario?).
+
+```{r}
+library(climaemet)
+
+# replace "MY_API_KEY" by your personal key and run once:
+# aemet_api_key("MY_API_KEY", install = TRUE)
+
+data_daily <- aemet_daily_clim(station = "all",
+                               start = "2025-03-01",
+                               end = "2025-03-31",
+                               return_sf = TRUE)
+```
+
+We keep the Iberian Peninsula and the Balearic Islands, using the regional
+boundaries from [giscoR](https://ropengov.github.io/giscoR/).
+
+```{r}
+library(sf)
+library(giscoR)
+spain <- gisco_get_nuts(country = "Spain", nuts_level = "2")
+spain <- spain[-which(spain$NAME_LATN == "Canarias"), ]
+data_daily <- st_crop(data_daily, spain)
+```
+
+## Reshaping to the format required by reddPrec
+
+All core functions expect a matrix with one row per day and one column per
+station, with the station codes as column names.
+
+```{r}
+library(reshape)
+dd <- cbind(as.data.frame(data_daily), st_coordinates(data_daily))
+obs_pr <- cast(dd[, c("fecha", "indicativo", "prec")], fecha ~ indicativo)
+```
+
+AEMET uses a comma as decimal mark and codes trace precipitation
+(< 0.1 mm) as `"Ip"`. Only numeric values are accepted, so `"Ip"` is set to
+`NA` (it could also be set to 0, depending on your criterion).
+
+```{r}
+obs_pr <- apply(obs_pr, 2, function(x) {
+  x <- gsub(",", ".", x)
+  x[x == "Ip"] <- NA
+  as.numeric(x)
+})
+
+stations <- data.frame(ID = dd$indicativo, alt = dd$altitud,
+                       lon = dd$X, lat = dd$Y)
+stations <- stations[!duplicated(stations$ID), ]
+```
+
+## Environmental predictors
+
+The models use environmental variables as predictors, both at the stations and
+on the grid. Here we derive them from a digital elevation model obtained with
+[elevatr](https://github.com/jhollist/elevatr) and processed with
+[terra](https://rspatial.org/pkg/index.html): elevation, longitude, latitude
+and the first four principal components of a set of topographic variables.
+
+```{r}
+library(elevatr)
+library(terra)
+
+dem <- get_elev_raster(data_daily, z = 5)
+dem <- rast(dem)
+dem <- crop(dem, spain)
+dem <- mask(dem, spain)
+dem[dem < 0] <- 0
+
+asp <- terrain(dem, v = "aspect")
+covs <- c(cos(asp), sin(asp), costDist(dem), dem,
+          rast(cbind(crds(dem), crds(dem)[, 1]), type = "xyz", crs = "EPSG:4326"),
+          rast(cbind(crds(dem), crds(dem)[, 2]), type = "xyz", crs = "EPSG:4326"),
+          terrain(dem, v = "roughness"), terrain(dem, v = "slope"),
+          terrain(dem, v = "TPI"), terrain(dem, v = "TRI"))
+names(covs) <- c("aspectcosine", "aspectsine", "dist2coast", "elevation",
+                 "longitude", "latitude", "roughness", "slope", "tpi", "tri")
+
+# principal components of the topographic variables
+pca_cvs <- princomp(covs[[-c(4:6)]])
+pca_cvs <- predict(covs[[-c(4:6)]], pca_cvs, index = 1:4)
+names(pca_cvs) <- c("pc1", "pc2", "pc3", "pc4")
+
+# values at the stations
+stations <- vect(stations, geom = c("lon", "lat"), crs = "EPSG:4326", keepgeom = TRUE)
+stations <- as.data.frame(cbind(stations, extract(pca_cvs, stations, ID = FALSE)))
+
+# stations outside the raster have no predictors and are removed
+stations <- stations[complete.cases(stations), ]
+obs_pr <- obs_pr[, match(stations$ID, colnames(obs_pr))]
+
+# the grid of predictors used by gridPcp()
+env <- c(dem, covs$longitude, covs$latitude, pca_cvs)
+names(env)[1:3] <- c("alt", "lon", "lat")
+```
+
+## Quality control, gap filling and gridding
+
+From here the calls are the same as in [Get started](reddPrec.html).
+
+```{r}
+library(reddPrec)
+
+qcdata <- qcPrec(prec = obs_pr, sts = stations, model_fun = learner_glm,
+                 crs = "EPSG:4326", coords = c("lon", "lat"),
+                 coords_as_preds = TRUE, neibs = 15, thres = NA,
+                 qc = "all", qc3 = 10, qc4 = c(0.99, 5), qc5 = c(0.01, 0.1, 5),
+                 ncpu = 8)
+
+allcodes <- as.numeric(as.matrix(qcdata$codes))
+round(table(allcodes) * 100 / length(allcodes), 2)
+#> allcodes
+#>    1    2    3    4    5
+#> 0.33 0.69 3.74 0.16 0.11
+
+gf_res <- gapFilling(prec = qcdata$cleaned, sts = stations,
+                     model_fun = learner_glm,
+                     dates = seq.Date(as.Date("2025-03-01"),
+                                      as.Date("2025-03-31"), by = "day"),
+                     stmethod = "ratio", window = 11,
+                     thres = NA, neibs = 15,
+                     coords = c("lon", "lat"), crs = "EPSG:4326",
+                     coords_as_preds = TRUE, ncpu = 8)
+
+# observed values where available, estimates elsewhere
+recs <- gf_res$obs
+recs[is.na(recs)] <- gf_res$st_pred[is.na(recs)]
+rec <- cast(data.frame(date = gf_res$date, ID = gf_res$ID, pred = recs), date ~ ID)[, -1]
+
+# grid of 21 March 2025, with elevation, longitude and latitude as predictors
+gridPcp(prec = as.numeric(rec[21, ]), grid = env[[1:3]], dyncovars = NULL,
+        sts = stations[, 1:4], model_fun = learner_glm,
+        dates = as.Date("2025-03-21"), ncpu = 8, thres = NA, neibs = 15,
+        coords = c("lon", "lat"), crs = "EPSG:4326",
+        coords_as_preds = TRUE, dir_name = NA)
+
+pre <- rast("./pred/20250321.tif")
+plot(pre)
+```
+
+With the March 2025 AEMET network, outliers (code 3) were the most frequent
+flag (3.74% of the values), followed by suspect zeros (code 2, 0.69%), suspect
+values (code 1, 0.33%), suspect wet (code 4, 0.16%) and suspect dry
+(code 5, 0.11%).

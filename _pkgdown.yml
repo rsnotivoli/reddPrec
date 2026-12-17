@@ -1,0 +1,114 @@
+url: https://rsnotivoli.github.io/reddPrec/
+
+template:
+  bootstrap: 5
+  bootswatch: flatly
+  bslib:
+    primary: "#2a6fa8"
+    navbar-bg: "#1d2735"
+
+navbar:
+  bg: dark
+  structure:
+    left: [intro, workflow, reference, articles, news]
+    right: [search, github]
+  components:
+    intro:
+      text: Get started
+      href: articles/reddPrec.html
+    workflow:
+      text: Workflow
+      menu:
+      - text: "1. Quality control (qcPrec)"
+        href: articles/reddPrec.html#quality-control
+      - text: "2. Gap filling (gapFilling)"
+        href: articles/reddPrec.html#gap-filling
+      - text: "3. Gridding (gridPcp)"
+        href: articles/reddPrec.html#gridding
+      - text: -------
+      - text: "Enhanced QC of long series"
+        href: articles/enhanced-qc.html
+      - text: "Homogenization"
+        href: articles/homogenization.html
+      - text: "Learners: models and custom functions"
+        href: articles/learners.html
+    articles:
+      text: Articles
+      menu:
+      - text: "Get started: the full workflow"
+        href: articles/reddPrec.html
+      - text: "Enhanced quality control"
+        href: articles/enhanced-qc.html
+      - text: "Homogenization"
+        href: articles/homogenization.html
+      - text: "Learners"
+        href: articles/learners.html
+      - text: "Working with real data (AEMET)"
+        href: articles/real-data-aemet.html
+      - text: "How the method works"
+        href: articles/methodology.html
+
+articles:
+- title: Tutorials
+  navbar: ~
+  contents:
+  - articles/reddPrec
+  - articles/enhanced-qc
+  - articles/homogenization
+  - articles/learners
+  - articles/real-data-aemet
+  - articles/methodology
+
+reference:
+- title: "Core workflow"
+  desc: >
+    The three steps of the reconstruction. Each one can be run on its own.
+  contents:
+  - qcPrec
+  - gapFilling
+  - gridPcp
+- title: "Learners"
+  desc: >
+    Hybrid models (wet/dry classification + amount regression) passed to the
+    core functions through the `model_fun` argument.
+  contents:
+  - starts_with("learner_")
+- title: "Enhanced quality control"
+  desc: >
+    Station-level tests for systematic problems in long daily series
+    (truncation, small gaps, weekly cycles, precision and rounding).
+  contents:
+  - eqc_Ts
+  - eqc_Truncation
+  - eqc_SmallGaps
+  - eqc_WeeklyCycle
+  - eqc_PrecisionRounding
+  - eqc_Plot
+- title: "Homogenization"
+  contents:
+  - hmg_Ts
+authors:
+  Roberto Serrano-Notivoli:
+    href: https://orcid.org/0000-0001-7663-1202
+  Adrian Huerta:
+    href: https://orcid.org/0000-0002-2415-3402
+
+home:
+  title: "reddPrec: reconstruction of daily precipitation"
+  description: >
+    Quality control, gap filling and gridding of daily precipitation
+    observations in R.
+  sidebar:
+    structure: [links, license, citation, authors]
+  links:
+  - text: Download from CRAN
+    href: https://cran.r-project.org/package=reddPrec
+  - text: Original paper (EMS, 2017)
+    href: https://doi.org/10.1016/j.envsoft.2016.11.005
+  - text: reddPrec 3.0 paper (SC-PREC4SA)
+    href: https://doi.org/10.31223/X57D8R
+
+footer:
+  structure:
+    left: developed_by
+    right: built_with

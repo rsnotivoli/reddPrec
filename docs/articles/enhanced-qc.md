@@ -7,7 +7,7 @@ overflows above a certain amount, an observer who does not record small
 amounts or rounds all values to whole millimetres, or a station where
 weekend days are systematically dry. The **enhanced quality control**
 (EQC) functions, added in reddPrec 3.0, detect these problems following
-Hunziker et al. (2017), as implemented in Huerta et al. (2024).
+Hunziker et al. (2017), as implemented in Huerta et al. (2025).
 
 | Function | Problem detected |
 |----|----|
@@ -182,10 +182,11 @@ functions.
 
 \
 `m`` ``<-`` `[`as.matrix`](https://rdrr.io/r/base/matrix.html)`(``res``[``, ``-``1``]``)``; `[`rownames`](https://rdrr.io/r/base/colnames.html)`(``m``)`` ``<-`` ``res``$``ID`\
-`op`` ``<-`` `[`par`](https://rdrr.io/r/graphics/par.html)`(``mar ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``3``, ``7``, ``1``, ``6``)``, xpd ``=`` ``NA``)`\
+`op`` ``<-`` `[`par`](https://rdrr.io/r/graphics/par.html)`(``mar ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``4``, ``7``, ``1``, ``6``)``, xpd ``=`` ``NA``)`\
 [`image`](https://rdrr.io/r/graphics/image.html)`(``1``:`[`ncol`](https://rdrr.io/r/base/nrow.html)`(``m``)``, ``1``:`[`nrow`](https://rdrr.io/r/base/nrow.html)`(``m``)``, `[`t`](https://rdrr.io/r/base/t.html)`(``m``)``, col ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``"#d5ecd4"``, ``"#f9d79a"``, ``"#e8846f"``)``,`\
 `      breaks ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``-``0.5``, ``0.5``, ``1.5``, ``2.5``)``, axes ``=`` ``FALSE``, xlab ``=`` ``""``, ylab ``=`` ``""``)`\
-[`axis`](https://rdrr.io/r/graphics/axis.html)`(``1``, at ``=`` ``1``:`[`ncol`](https://rdrr.io/r/base/nrow.html)`(``m``)``, labels ``=`` `[`gsub`](https://rdrr.io/r/base/grep.html)`(``"_"``, ``" "``, `[`colnames`](https://rdrr.io/r/base/colnames.html)`(``m``)``)``, tick ``=`` ``FALSE``, cex.axis ``=`` ``0.85``)`\
+[`axis`](https://rdrr.io/r/graphics/axis.html)`(``1``, at ``=`` ``1``:`[`ncol`](https://rdrr.io/r/base/nrow.html)`(``m``)``, labels ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``"Truncation"``, ``"Small gaps"``, ``"Weekly cycle"``, ``"Precision /\nrounding"``)``,`\
+`     tick ``=`` ``FALSE``, cex.axis ``=`` ``0.8``, padj ``=`` ``0.5``)`\
 [`axis`](https://rdrr.io/r/graphics/axis.html)`(``2``, at ``=`` ``1``:`[`nrow`](https://rdrr.io/r/base/nrow.html)`(``m``)``, labels ``=`` `[`rownames`](https://rdrr.io/r/base/colnames.html)`(``m``)``, las ``=`` ``1``, tick ``=`` ``FALSE``)`\
 [`text`](https://rdrr.io/r/graphics/text.html)`(`[`rep`](https://rdrr.io/r/base/rep.html)`(``1``:`[`ncol`](https://rdrr.io/r/base/nrow.html)`(``m``)``, each ``=`` `[`nrow`](https://rdrr.io/r/base/nrow.html)`(``m``)``)``, `[`rep`](https://rdrr.io/r/base/rep.html)`(``1``:`[`nrow`](https://rdrr.io/r/base/nrow.html)`(``m``)``, `[`ncol`](https://rdrr.io/r/base/nrow.html)`(``m``)``)``, ``m``)`\
 [`legend`](https://rdrr.io/r/graphics/legend.html)`(`[`ncol`](https://rdrr.io/r/base/nrow.html)`(``m``)`` ``+`` ``0.6``, `[`nrow`](https://rdrr.io/r/base/nrow.html)`(``m``)``, fill ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``"#d5ecd4"``, ``"#f9d79a"``, ``"#e8846f"``)``,`\
@@ -215,6 +216,7 @@ correct, cut or discard the series.
   attributing, and overcoming common data quality issues of manned
   station observations. *International Journal of Climatology* 37:
   4131-4145. <https://doi.org/10.1002/joc.5037>
-- Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A
-  serially complete daily precipitation dataset for South America.
-  <https://doi.org/10.31223/X57D8R>
+- Huerta A, Brönnimann S, de Luis M, Beguería S, Serrano-Notivoli R
+  (2025). Enhancing daily precipitation reconstruction: an improved
+  version of the reddPrec R package. *Environmental Modelling &
+  Software* 195: 106717. <https://doi.org/10.1016/j.envsoft.2025.106717>

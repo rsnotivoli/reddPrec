@@ -18,10 +18,10 @@ The learner is chosen with the `model_fun` argument.
 | Learner | Model | Package | Reference |
 |----|----|----|----|
 | `learner_glm` (default) | Generalised linear models: binomial (occurrence) and quasibinomial (amount) | stats | Serrano-Notivoli et al. (2017) |
-| `learner_rf` | Random forest (classification and regression) | randomForest | Huerta et al. (2024) |
-| `learner_xgboost` | Extreme gradient boosting (5 rounds) | xgboost | Huerta et al. (2024) |
-| `learner_svm` | Support vector machines, radial kernel (C-classification and nu-regression) | e1071 | Huerta et al. (2024) |
-| `learner_nn` | Neural network, two hidden layers (4 and 2 neurons) | neuralnet | Huerta et al. (2024) |
+| `learner_rf` | Random forest (classification and regression) | randomForest | Huerta et al. (2025) |
+| `learner_xgboost` | Extreme gradient boosting (5 rounds) | xgboost | Huerta et al. (2025) |
+| `learner_svm` | Support vector machines, radial kernel (C-classification and nu-regression) | e1071 | Huerta et al. (2025) |
+| `learner_nn` | Neural network, two hidden layers (4 and 2 neurons) | neuralnet | Huerta et al. (2025) |
 
 All of them share the same structure:
 
@@ -175,6 +175,7 @@ stops the whole process.
   Spain, an extreme events frequency and intensity overview. *Earth
   System Science Data* 9: 721-738.
   <https://doi.org/10.5194/essd-9-721-2017>
-- Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A
-  serially complete daily precipitation dataset for South America.
-  <https://doi.org/10.31223/X57D8R>
+- Huerta A, Brönnimann S, de Luis M, Beguería S, Serrano-Notivoli R
+  (2025). Enhancing daily precipitation reconstruction: an improved
+  version of the reddPrec R package. *Environmental Modelling &
+  Software* 195: 106717. <https://doi.org/10.1016/j.envsoft.2025.106717>

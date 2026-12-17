@@ -21,8 +21,7 @@ or a function of your own. Version 3.0 adds tools for long series: enhanced
 quality control of systematic problems and automatic homogenization.
 
 The package was used to build, among others, the SPREAD dataset for Spain
-(Serrano-Notivoli et al., 2017) and SC-PREC4SA for South America
-(Huerta et al., 2024). The functions are designed for daily data, but they
+(Serrano-Notivoli et al., 2017) and SC-PREC4SA for South America. The functions are designed for daily data, but they
 also work with monthly and annual values.
 
 ## Installation
@@ -78,6 +77,7 @@ To cite the original package and method:
 To cite version 3.0 and its new functions (machine-learning learners,
 enhanced quality control and homogenization):
 
-> Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A serially
-> complete daily precipitation dataset for South America.
-> <https://doi.org/10.31223/X57D8R>
+> Huerta A, Brönnimann S, de Luis M, Beguería S, Serrano-Notivoli R (2025).
+> Enhancing daily precipitation reconstruction: an improved version of the
+> reddPrec R package. *Environmental Modelling & Software* 195: 106717.
+> <https://doi.org/10.1016/j.envsoft.2025.106717>

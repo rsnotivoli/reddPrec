@@ -207,9 +207,10 @@ The result is a list with two matrices of the same size as the input:
 [`points`](https://rdrr.io/pkg/terra/man/lines.html)`(``truth``[``f``]``, ``obs``[``f``]``, pch ``=`` ``21``, bg ``=`` ``pal_qc``[`[`as.character`](https://rdrr.io/r/base/character.html)`(``codes``[``f``]``)``]``, col ``=`` ``"white"``, cex ``=`` ``1.2``)`\
 [`legend`](https://rdrr.io/r/graphics/legend.html)`(``"bottomright"``, bty ``=`` ``"n"``, pt.bg ``=`` ``pal_qc``, pch ``=`` ``21``, col ``=`` ``"white"``,`\
 `       legend ``=`` `[`paste`](https://rdrr.io/r/base/paste.html)`(``"code"``, `[`names`](https://rdrr.io/pkg/terra/man/names.html)`(``pal_qc``)``)``, cex ``=`` ``0.8``)`\
-[`barplot`](https://rdrr.io/pkg/terra/man/barplot.html)`(`[`table`](https://rdrr.io/r/base/table.html)`(`[`factor`](https://rdrr.io/r/base/factor.html)`(``codes``, levels ``=`` ``1``:``5``)``)``, col ``=`` ``pal_qc``, border ``=`` ``NA``, las ``=`` ``1``,`\
-`        names.arg ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``"1 value"``, ``"2 zero"``, ``"3 outlier"``, ``"4 wet"``, ``"5 dry"``)``,`\
-`        ylab ``=`` ``"Number of values"``, main ``=`` ``"Flags per QC code"``, cex.names ``=`` ``0.75``)`
+`nflags`` ``<-`` `[`table`](https://rdrr.io/r/base/table.html)`(`[`factor`](https://rdrr.io/r/base/factor.html)`(``codes``, levels ``=`` ``1``:``5``)``)`\
+[`barplot`](https://rdrr.io/pkg/terra/man/barplot.html)`(``nflags``, col ``=`` ``pal_qc``, border ``=`` ``NA``, las ``=`` ``1``, ylim ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``0``, ``1.15`` ``*`` `[`max`](https://rdrr.io/r/base/Extremes.html)`(``nflags``)``)``,`\
+`        names.arg ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``"value"``, ``"zero"``, ``"outlier"``, ``"wet"``, ``"dry"``)``, cex.names ``=`` ``0.8``,`\
+`        xlab ``=`` ``"QC code"``, ylab ``=`` ``"Number of values"``, main ``=`` ``"Flags per QC code"``)`
 
 ![Left: observed values against the true (simulated) values; flagged
 observations are coloured by QC code. Right: number of flags per

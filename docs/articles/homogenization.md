@@ -4,8 +4,7 @@ Changes in the instruments, the location or the surroundings of a
 station introduce artificial shifts (breakpoints) in its series.
 [`hmg_Ts()`](https://rsnotivoli.github.io/reddPrec/reference/hmg_Ts.md),
 added in reddPrec 3.0, detects and corrects them automatically, without
-metadata, following the procedure developed for SC-PREC4SA (Huerta et
-al., 2024).
+metadata, following the procedure described in Huerta et al. (2025).
 
 \
 [`library`](https://rdrr.io/r/base/library.html)`(``reddPrec``)`\
@@ -186,9 +185,10 @@ series (blue) and true series (dashed).
 
 ## References
 
-- Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A
-  serially complete daily precipitation dataset for South America.
-  <https://doi.org/10.31223/X57D8R>
+- Huerta A, Brönnimann S, de Luis M, Beguería S, Serrano-Notivoli R
+  (2025). Enhancing daily precipitation reconstruction: an improved
+  version of the reddPrec R package. *Environmental Modelling &
+  Software* 195: 106717. <https://doi.org/10.1016/j.envsoft.2025.106717>
 - Lund RB, Beaulieu C, Killick R, Lu Q, Shi X (2023). Good practices and
   common pitfalls in climate time series changepoint techniques: a
   review. *Journal of Climate* 36: 8041-8057.

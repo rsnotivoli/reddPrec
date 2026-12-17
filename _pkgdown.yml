@@ -105,8 +105,8 @@ home:
     href: https://cran.r-project.org/package=reddPrec
   - text: Original paper (EMS, 2017)
     href: https://doi.org/10.1016/j.envsoft.2016.11.005
-  - text: reddPrec 3.0 paper (SC-PREC4SA)
-    href: https://doi.org/10.31223/X57D8R
+  - text: reddPrec 3.0 paper (EMS, 2025)
+    href: https://doi.org/10.1016/j.envsoft.2025.106717
 
 footer:
   structure:

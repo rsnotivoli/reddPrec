@@ -2,7 +2,7 @@
 
 This page summarises the method behind the three core functions. Full
 details are in Serrano-Notivoli et al. (2017a, 2017b) and, for version
-3.0, in Huerta et al. (2024).
+3.0, in Huerta et al. (2025).
 
 ## One idea behind all the steps: a local reference value
 
@@ -111,7 +111,8 @@ every day, which avoids artificial inhomogeneities in the grid.
 ## Enhanced quality control and homogenization
 
 Version 3.0 added two station-level procedures for long series,
-developed for the SC-PREC4SA dataset (Huerta et al., 2024):
+developed for the SC-PREC4SA dataset and described in Huerta et
+al. (2025):
 
 - **Enhanced QC** (`eqc_*`) looks for systematic problems that daily
   checks cannot see, following Hunziker et al. (2017): truncation of
@@ -136,9 +137,10 @@ developed for the SC-PREC4SA dataset (Huerta et al., 2024):
   for Spain, an extreme events frequency and intensity overview. *Earth
   System Science Data* 9: 721-738.
   <https://doi.org/10.5194/essd-9-721-2017>
-- Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A
-  serially complete daily precipitation dataset for South America.
-  <https://doi.org/10.31223/X57D8R>
+- Huerta A, Brönnimann S, de Luis M, Beguería S, Serrano-Notivoli R
+  (2025). Enhancing daily precipitation reconstruction: an improved
+  version of the reddPrec R package. *Environmental Modelling &
+  Software* 195: 106717. <https://doi.org/10.1016/j.envsoft.2025.106717>
 - Hunziker S, Gubler S, Calle J, et al. (2017). Identifying,
   attributing, and overcoming common data quality issues of manned
   station observations. *International Journal of Climatology* 37:

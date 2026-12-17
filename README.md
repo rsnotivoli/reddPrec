@@ -65,6 +65,7 @@ To cite the original package and method:
 
 To cite version 3.0 and its new functions:
 
-> Huerta A, Serrano-Notivoli R, Brönnimann S (2024). SC-PREC4SA: A serially
-> complete daily precipitation dataset for South America.
-> <https://doi.org/10.31223/X57D8R>
+> Huerta A, Brönnimann S, de Luis M, Beguería S, Serrano-Notivoli R (2025).
+> Enhancing daily precipitation reconstruction: an improved version of the
+> reddPrec R package. *Environmental Modelling & Software* 195: 106717.
+> <https://doi.org/10.1016/j.envsoft.2025.106717>

@@ -13,9 +13,6 @@
 
 ## Citation
 
-Source:
-[`inst/CITATION`](https://github.com/rsnotivoli/reddPrec/blob/HEAD/inst/CITATION)
-
 Serrano-Notivoli R, de Luis M, Begueria S (2017). “An R package for
 daily precipitation climate series reconstruction.” *Environmental
 Modelling and Software*, **89**.

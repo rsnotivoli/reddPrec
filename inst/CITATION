@@ -1,4 +1,4 @@
-citHeader("To cite reddPrec in publications, please use:")
+citHeader("To cite reddPrec in publications, please use the original paper and, if you use version 3.0 or later (machine-learning learners, dynamic covariates, enhanced quality control or homogenization), also the paper describing the improved version:")
 
 bibentry(bibtype = "Article",
          title = "An R package for daily precipitation climate series reconstruction",
@@ -6,5 +6,16 @@ bibentry(bibtype = "Article",
                     person(c("Martin"), "de Luis"),
                     person(c("Santiago"), "Begueria")),
          journal = "Environmental Modelling and Software",
-         year = "2017", volume = 89,
+         year = "2017", volume = 89, pages = "190--195",
          doi = "10.1016/j.envsoft.2016.11.005")
+
+bibentry(bibtype = "Article",
+         title = "Enhancing daily precipitation reconstruction: An improved version of the reddPrec R package",
+         author = c(person(c("Adrian"), "Huerta"),
+                    person(c("Stefan"), "Br\u00f6nnimann"),
+                    person(c("Martin"), "de Luis"),
+                    person(c("Santiago"), "Begueria"),
+                    person(c("Roberto"), "Serrano-Notivoli")),
+         journal = "Environmental Modelling and Software",
+         year = "2025", volume = 195, pages = "106717",
+         doi = "10.1016/j.envsoft.2025.106717")
